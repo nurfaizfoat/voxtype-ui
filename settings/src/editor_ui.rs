@@ -423,19 +423,102 @@ fn summary_row(label: &str, value: String, k: &Kit) -> El {
         )
 }
 
+fn dictation_source(s: &Editor, k: &Kit) -> El {
+    let mode = s.dictation_mode();
+    let enabled = s
+        .field_index("whisper.mode")
+        .is_some_and(|i| s.editable(i));
+    let local = mode == "local";
+    let remote = mode == "remote";
+    let buttons = row()
+        .w_full()
+        .gap(8.0)
+        .child(
+            button("Local · Malaysian Whisper", enabled, local, k, |s| {
+                if let Some(i) = s.field_index("whisper.mode") {
+                    s.fields[i].set("local");
+                    s.error = None;
+                }
+            })
+            .key("source-local"),
+        )
+        .child(
+            button("Server · Scicom Tiny Malaysian", enabled, remote, k, |s| {
+                if let Some(i) = s.field_index("whisper.mode") {
+                    s.fields[i].set("remote");
+                    s.error = None;
+                }
+            })
+            .key("source-remote"),
+        );
+    let active = s.active_model_label();
+    let detail = match mode.as_str() {
+        "remote" => format!("Active: {active} · served at {}", s.remote_target()),
+        "cli" => format!("Active: {active}"),
+        _ => format!("Active: {active} (local file)"),
+    };
+    let service = s.inventory.scicom.trim();
+    let service_active = service == "active";
+    let service_line = if service.is_empty() || service == "unknown" {
+        "Local service scicom-stt: unknown".to_string()
+    } else if service_active {
+        "Local service scicom-stt: active".to_string()
+    } else {
+        format!("Local service scicom-stt: {service} — start it with: systemctl --user start scicom-stt")
+    };
+    let service_color = if remote && !service_active {
+        k.c.danger.fg
+    } else if service_active {
+        k.c.text_accent
+    } else {
+        k.c.text_muted
+    };
+    panel(
+        col()
+            .w_full()
+            .gap(10.0)
+            .child(
+                text("Dictation source")
+                    .role("heading")
+                    .level(2)
+                    .font(ty::for_kit(k, ty::SECTION_TITLE))
+                    .color(k.c.text_base)
+                    .wrap(),
+            )
+            .child(buttons)
+            .child(text(detail).font(k.ty.body).color(k.c.text_base).wrap())
+            .child(
+                text(service_line)
+                    .key("scicom-status")
+                    .font(ty::for_kit(k, ty::METADATA))
+                    .color(service_color)
+                    .wrap(),
+            )
+            .child(prose(
+                "Local runs the Whisper model file offline. Server sends audio to the Scicom Tiny Malaysian STT service on this device — faster and stronger on Malay/English mixing, but the service must be running. Changes apply with the footer Apply.",
+                k,
+            )),
+        k,
+    )
+}
+
 fn overview(s: &Editor, k: &Kit) -> El {
     let path = s
         .backend
         .as_ref()
         .map(|b| b.path.display().to_string())
         .unwrap_or_else(|| "Demo fixture (never saved)".into());
-    let mut content = col().w_full().gap(16.0)
+    let mut content = col().w_full().gap(16.0);
+    if s.engine() == "whisper" {
+        content = content.child(dictation_source(s, k));
+    }
+    content = content
         .child(panel(col().w_full().gap(16.0)
             .child(text(format!("Voxtype {} · {} settings", s.version, s.fields.len())).role("heading").level(2).font(ty::for_kit(k, ty::SECTION_TITLE)).color(k.c.text_base).wrap())
             .child(caption(path, k))
             .child(col().w_full().gap(8.0)
-                .child(summary_row("Engine", s.engine(), k))
-                .child(summary_row("Model", summary_value(s, &format!("{}.model", s.engine())), k))
+                .child(summary_row("Mode", s.dictation_mode(), k))
+                .child(summary_row("Model", s.active_model_label(), k))
                 .child(summary_row("Input", summary_value(s, "audio.device"), k))
                 .child(summary_row("Output", summary_value(s, "output.mode"), k)))
             .child(prose("Defaults are read from the installed daemon's schema. Only changed fields are written; unrelated settings and comments are preserved.", k)), k))
@@ -730,6 +813,24 @@ pub fn view(s: &Editor, _: &mut Cx<Editor>) -> El {
                         .font(k.ty.ui)
                         .color(k.c.text_muted)
                         .grow(1.0),
+                )
+                .child(
+                    el()
+                        .key("source-badge")
+                        .h(22.0)
+                        .px(8.0)
+                        .radius(k.radius.lg)
+                        .fill(k.c.bg_accent.alpha(0.15))
+                        .center()
+                        .child(
+                            text(if s.engine() == "whisper" {
+                                s.dictation_mode().to_uppercase()
+                            } else {
+                                s.engine().to_uppercase()
+                            })
+                            .font(ty::for_kit(&k, ty::METADATA))
+                            .color(k.c.text_accent),
+                        ),
                 )
                 .child(button("?", true, false, &k, |s| {
                     s.modal = Some(Modal::Help)

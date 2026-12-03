@@ -36,6 +36,8 @@ pub struct Inventory {
     pub styles: Vec<String>,
     pub variants: String,
     pub service: String,
+    /// `systemctl --user is-active scicom-stt` result: active, inactive, unknown.
+    pub scicom: String,
     pub warnings: Vec<String>,
 }
 
@@ -178,6 +180,14 @@ impl Backend {
     }
     pub fn discover(&self) -> Inventory {
         let mut inventory = Inventory::default();
+        inventory.scicom = Command::new(&self.systemctl)
+            .args(["--user", "is-active", "scicom-stt"])
+            .output()
+            .ok()
+            .and_then(|out| String::from_utf8(out.stdout).ok())
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "unknown".into());
         for kind in ["devices", "models", "engines", "styles", "variants"] {
             match self.info(kind) {
                 Ok(data) => match kind {

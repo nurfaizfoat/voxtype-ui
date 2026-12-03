@@ -712,3 +712,71 @@ fn browse_button_resolves_a_model_file_and_shows_its_name() {
     );
     assert!(rt.state.custom.is_none());
 }
+
+#[test]
+fn remote_model_picker_lists_scicom_models_with_friendly_labels() {
+    let s = Editor::demo();
+    let index = s.field_index("whisper.remote_model").unwrap();
+    assert_eq!(s.fields[index].spec.kind, "dynamic_enum");
+    let pairs = s.choice_pairs(index);
+    let transducer = pairs
+        .iter()
+        .find(|(_, value)| value == "tiny-ms-transducer")
+        .expect("transducer choice present");
+    assert_eq!(transducer.0, "Scicom Tiny Malaysian STT · Transducer");
+    let ctc = pairs
+        .iter()
+        .find(|(_, value)| value == "tiny-ms-ctc")
+        .expect("ctc choice present");
+    assert_eq!(ctc.0, "Scicom Tiny Malaysian STT · CTC");
+    assert_eq!(
+        s.choice_value(index, "Scicom Tiny Malaysian STT · CTC"),
+        "tiny-ms-ctc"
+    );
+    assert_eq!(
+        s.choice_display(index, "tiny-ms-transducer"),
+        "Scicom Tiny Malaysian STT · Transducer"
+    );
+}
+
+#[test]
+fn dictation_source_toggle_switches_between_local_whisper_and_scicom() {
+    let mut rt = runtime((1280.0, 860.0), 1.0);
+    assert_eq!(rt.state.dictation_mode(), "local");
+    assert_eq!(rt.state.active_model_label(), "base.en");
+
+    tap(&mut rt, "source-remote");
+    assert_eq!(rt.state.dictation_mode(), "remote");
+    assert_eq!(rt.state.active_model_label(), "(remote default)");
+
+    let model = rt.state.field_index("whisper.remote_model").unwrap();
+    rt.state.fields[model].set("tiny-ms-transducer");
+    assert_eq!(
+        rt.state.active_model_label(),
+        "Scicom Tiny Malaysian STT · Transducer"
+    );
+    assert_eq!(rt.state.remote_target(), "(endpoint unset)");
+
+    tap(&mut rt, "source-local");
+    assert_eq!(rt.state.dictation_mode(), "local");
+    assert_eq!(rt.state.active_model_label(), "base.en");
+}
+
+#[test]
+fn dictation_source_toggle_is_reachable_from_the_overview() {
+    let mut rt = runtime((1280.0, 860.0), 1.0);
+    rt.state.navigate(0);
+    rt.invalidate();
+    for _ in 0..24 {
+        rt.frame(1.0 / 60.0);
+    }
+    assert!(rt.find("source-local").is_some());
+    assert!(rt.find("source-remote").is_some());
+}
+
+#[test]
+fn header_badge_and_scicom_service_status_are_visible() {
+    let rt = runtime((1280.0, 860.0), 1.0);
+    assert!(rt.find("source-badge").is_some());
+    assert!(rt.find("scicom-status").is_some());
+}

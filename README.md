@@ -29,6 +29,15 @@ bin/preview --demo  # Try the focus-following overlay without recording.
 bin/preview         # Follow the existing daemon during real dictation.
 ```
 
+Export a 4× indicator clip on a black 1920 × 1080 canvas (10s, 30fps, H.264):
+
+```sh
+bin/record-video            # Writes build/voxtype-indicator-4x.mp4
+bin/record-video clip.mp4   # Optional output path
+```
+
+It renders the real dot-matrix offline with the demo timing; no microphone,
+screen capture, or live configuration is used.
 Run in a terminal and press **Ctrl+C** to stop. Neither command replaces the
 current OSD or installs/autostarts anything. The live integration is an explicit,
 separate installation step. The screenshots use fake content.
@@ -47,6 +56,21 @@ bin/settings-test     # Tests and headless gallery in build/settings/.
 `bin/settings-install` installs under `~/.local` with no sudo. Its launcher
 override makes **Voxtype Configuration** open the GUI; `voxtype configure` still
 opens the TUI. Reverse with `bin/settings-uninstall`.
+
+**Local Scicom models.** `whisper.remote_model` is a picker in the GUI, with
+friendly entries for the local Scicom Tiny Malaysian STT server
+(`tiny-ms-transducer`, `tiny-ms-ctc`); **Custom…** still accepts any model name
+a remote endpoint serves. The models are served by the companion
+`scicom-stt` service on `127.0.0.1:8300` (see
+`~/.local/share/scicom-stt/README.md`).
+
+**Dictation source toggle.** The Overview page has a two-button toggle —
+**Local · Malaysian Whisper** vs **Server · Scicom Tiny Malaysian** — that sets
+`whisper.mode`, plus a live `systemctl --user is-active scicom-stt` status line
+and a LOCAL/REMOTE badge in the header. The Overview Model row now reports the
+model that will actually transcribe (the remote model when `mode = "remote"`),
+instead of the dormant local file. The switch is a normal pending edit: it
+applies with the footer Apply.
 
 ![Voxtype settings following desktop text scaling](docs/settings-desktop-scaled.png)
 
