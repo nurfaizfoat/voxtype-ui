@@ -125,6 +125,7 @@ impl Editor {
             styles: vec!["default".into()],
             variants: "Active: whisper-vulkan (example)".into(),
             service: "Demo — no service access".into(),
+            scicom: "active".into(),
             warnings: Vec::new(),
         };
         s.notice =
@@ -139,7 +140,11 @@ impl Editor {
     }
     pub fn accept(&mut self, schema: Schema, source: String) {
         self.version = schema.voxtype_version;
-        self.fields = schema.keys.into_iter().map(Field::new).collect();
+        self.fields = schema
+            .keys
+            .into_iter()
+            .map(|spec| Field::new(crate::schema::enrich(spec)))
+            .collect();
         self.original = Some(source.as_bytes().to_vec());
         self.document = TextEdit::new(&source);
         self.source = source;
@@ -166,6 +171,65 @@ impl Editor {
         self.field_index("engine")
             .map(|i| self.fields[i].edit.text.clone())
             .unwrap_or_else(|| "whisper".into())
+    }
+    /// Whisper's runtime mode: local, remote, or cli. Missing means local.
+    pub fn dictation_mode(&self) -> String {
+        self.field_index("whisper.mode")
+            .map(|i| {
+                let value = self.fields[i].edit.text.clone();
+                if value.is_empty() {
+                    "local".into()
+                } else {
+                    value
+                }
+            })
+            .unwrap_or_else(|| "local".into())
+    }
+    /// The model that will actually transcribe: remote_model in remote mode,
+    /// whisper-cli in cli mode, otherwise the engine's local model file.
+    pub fn active_model_label(&self) -> String {
+        let engine = self.engine();
+        if engine != "whisper" {
+            return self
+                .field_index(&format!("{engine}.model"))
+                .map(|i| schema::model_label(&self.fields[i].edit.text))
+                .unwrap_or_else(|| "(unset)".into());
+        }
+        match self.dictation_mode().as_str() {
+            "remote" => {
+                let value = self
+                    .field_index("whisper.remote_model")
+                    .map(|i| self.fields[i].edit.text.clone())
+                    .unwrap_or_default();
+                if value.is_empty() {
+                    "(remote default)".into()
+                } else {
+                    schema::remote_model_label(&value)
+                        .map(str::to_owned)
+                        .unwrap_or(value)
+                }
+            }
+            "cli" => "whisper-cli subprocess".into(),
+            _ => self
+                .field_index("whisper.model")
+                .map(|i| schema::model_label(&self.fields[i].edit.text))
+                .unwrap_or_else(|| "(unset)".into()),
+        }
+    }
+    /// Where the active remote model is served, or empty when not remote.
+    pub fn remote_target(&self) -> String {
+        if self.dictation_mode() != "remote" {
+            return String::new();
+        }
+        let endpoint = self
+            .field_index("whisper.remote_endpoint")
+            .map(|i| self.fields[i].edit.text.clone())
+            .unwrap_or_default();
+        if endpoint.is_empty() {
+            "(endpoint unset)".into()
+        } else {
+            endpoint
+        }
     }
     pub fn navigate(&mut self, page: usize) {
         self.page = page.min(SECTIONS.len() - 1);
@@ -220,7 +284,9 @@ impl Editor {
             if pairs.iter().any(|(_, existing)| existing == &value) {
                 continue;
             }
-            let base = if schema::is_model_file_key(&f.spec.key) {
+            let base = if let Some(label) = schema::remote_model_label(&value) {
+                label.to_owned()
+            } else if schema::is_model_file_key(&f.spec.key) {
                 schema::model_label(&value)
             } else {
                 value.clone()
@@ -247,7 +313,9 @@ impl Editor {
             .find(|(_, candidate)| candidate == value)
             .map(|(label, _)| label)
             .unwrap_or_else(|| {
-                if schema::is_model_file_key(&self.fields[index].spec.key) {
+                if let Some(label) = schema::remote_model_label(value) {
+                    label.to_owned()
+                } else if schema::is_model_file_key(&self.fields[index].spec.key) {
                     schema::model_label(value)
                 } else {
                     value.to_owned()

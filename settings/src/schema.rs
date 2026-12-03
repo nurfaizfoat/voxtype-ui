@@ -57,6 +57,34 @@ pub fn model_label(value: &str) -> String {
     stem.strip_prefix("ggml-").unwrap_or(stem).to_owned()
 }
 
+/// Friendly labels for the known local-server models behind
+/// `whisper.remote_model`. The stored value stays a plain model name; only the
+/// picker label is expanded.
+pub fn remote_model_label(value: &str) -> Option<&'static str> {
+    match value {
+        "tiny-ms-transducer" => Some("Scicom Tiny Malaysian STT · Transducer"),
+        "tiny-ms-ctc" => Some("Scicom Tiny Malaysian STT · CTC"),
+        _ => None,
+    }
+}
+
+/// Curated suggestions for free-text fields that the installed schema only
+/// describes as strings. The Scicom models below are served by the local
+/// scicom-stt OpenAI-compatible server; `Custom…` still accepts any name.
+pub fn enrich(mut spec: Spec) -> Spec {
+    if spec.key == "whisper.remote_model" {
+        spec.kind = "dynamic_enum".into();
+        spec.open = true;
+        spec.choices = vec!["tiny-ms-transducer".into(), "tiny-ms-ctc".into()];
+        if !spec.description.contains("tiny-ms-transducer") {
+            spec.description.push_str(
+                " Local Scicom server options: tiny-ms-transducer (most accurate) or tiny-ms-ctc (faster).",
+            );
+        }
+    }
+    spec
+}
+
 pub fn display(value: &Value) -> String {
     match value {
         Value::Null => String::new(),
