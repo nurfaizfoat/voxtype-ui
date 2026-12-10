@@ -29,11 +29,11 @@ bin/preview --demo  # Try the focus-following overlay without recording.
 bin/preview         # Follow the existing daemon during real dictation.
 ```
 
-Export a 4× indicator clip on a black 1920 × 1080 canvas (10s, 30fps, H.264):
+Export a Full-HD visualizer clip on a dark 1920 × 1080 canvas (8s, 60fps, H.264):
 
 ```sh
-bin/record-video            # Writes build/voxtype-indicator-4x.mp4
-bin/record-video clip.mp4   # Optional output path
+bin/record-video                       # Writes build/voxtype-visualizer-hd.mp4
+bin/record-video clip.mp4 "#7da5ff"    # Optional output path and theme accent
 ```
 
 It renders the real dot-matrix offline with the demo timing; no microphone,

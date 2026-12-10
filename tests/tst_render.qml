@@ -49,6 +49,8 @@ Item {
             indicator.accent = "#267814";
             overlay.width = 560;
             overlay.height = 340;
+            overlay.animate = false;
+            overlay.shown = true;
             overlay.accent = "#FFD60A";
             overlay.borderThickness = 2;
         }
@@ -224,6 +226,41 @@ Item {
             compare(indicator.counts, Matrix.capacities);
             compare(JSON.stringify(indicator.grid), grid);
             compare(indicator.cells.length, 162);
+        }
+
+        function test_genieEnterAndExitAnimation() {
+            overlay.daemonState = "recording";
+            overlay.shown = false;
+            overlay.animate = true;
+            compare(overlay.genieProgress, 0);
+            compare(overlay.children[0].visible, false);
+            compare(overlay.children[1].visible, false);
+
+            overlay.shown = true;
+            compare(overlay.isExiting, false);
+            tryVerify(function() { return overlay.genieProgress > 0.08 && overlay.genieProgress < 0.55; }, 500);
+            compare(overlay.children[0].visible, true);
+            compare(overlay.children[1].visible, true, "Water meniscus line appears while emerging.");
+            verify(overlay.genieYScale(0.40) > 1.0, "Tethered pull-out stretches vertically.");
+            verify(overlay.genieRebound(0.90) > 0, "Damped second micro-settle is active.");
+            verify(overlay.genieYOffset(0.75, overlay.children[0].height) < 0, "Break-free overshoots upward.");
+            tryVerify(function() { return overlay.genieProgress === 1; }, 800);
+            compare(overlay.genieXScale(1), 1);
+            compare(overlay.genieYScale(1), 1);
+            compare(overlay.genieYOffset(1, overlay.children[0].height), 0);
+            compare(overlay.children[0].opacity, 1);
+            compare(overlay.children[1].visible, false, "Water meniscus hides once settled.");
+
+            overlay.daemonState = "transcribing";
+            tryVerify(function() { return overlay.pulseWave > 0.1; }, 300);
+            tryVerify(function() { return overlay.statePulse === 0; }, 500);
+
+            overlay.shown = false;
+            compare(overlay.isExiting, true);
+            tryVerify(function() { return overlay.genieProgress > 0.05 && overlay.genieProgress < 0.95; }, 500);
+            tryVerify(function() { return overlay.genieProgress === 0; }, 800);
+            compare(overlay.children[0].visible, false);
+            compare(overlay.children[1].visible, false);
         }
     }
 }

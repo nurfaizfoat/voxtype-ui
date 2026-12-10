@@ -1,18 +1,20 @@
 #!/bin/sh
-# Render the approved indicator at 4x on a black 1920x1080 canvas.
+# Render the full visualizer lifecycle (genie enter -> speech -> transcribing -> genie exit)
+# in Full HD 1920x1080 at 60fps on a dark background, ready for Twitter/X upload.
 # Deterministic and offline: no microphone, compositor capture, or live config.
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-OUT="${1:-$ROOT/build/voxtype-indicator-4x.mp4}"
+OUT="${1:-$ROOT/build/voxtype-visualizer-hd.mp4}"
+ACCENT="${2:-}"
 FRAMES="$ROOT/build/video/frames"
 BIN="$ROOT/build/render-video-frames"
 
 case "${1:-}" in
     -h|--help)
-        echo "Usage: bin/record-video [output.mp4]"
-        echo "Renders 10s at 30fps: 7s recording + 3s transcription."
-        echo "4x nearest-neighbour from the native 170x45 capture on a black 1920x1080 canvas."
+        echo "Usage: bin/record-video [output.mp4] [#RRGGBB]"
+        echo "Renders 8s at 60fps (1920x1080 H.264 yuv420p):"
+        echo "genie enter -> two-phrase speech -> capture pulse + transcribing sweep -> genie exit."
         exit 0 ;;
 esac
 
@@ -27,20 +29,24 @@ rm -rf "$FRAMES"
 mkdir -p "$FRAMES" "$(dirname "$OUT")"
 cd "$ROOT"
 
-TMPDIR="${TMPDIR:-/tmp/opencode}" c++ -std=c++17 -fPIC -O2 "$ROOT/tools/video_frames.cpp" \
+mkdir -p "${TMPDIR:-/tmp}"
+c++ -std=c++17 -fPIC -O2 "$ROOT/tools/video_frames.cpp" \
     -o "$BIN" $(pkg-config --cflags --libs Qt6Quick Qt6Qml Qt6Gui)
 
 export QT_QPA_PLATFORM=offscreen
 export QT_QUICK_BACKEND=software
-export QT_SCALE_FACTOR=1.25
+export QT_SCALE_FACTOR=1
 export QT_FORCE_STDERR_LOGGING=1
 
-"$BIN" "$ROOT/tools/VideoScene.qml" "$FRAMES" 30 10
+if [ -n "$ACCENT" ]; then
+    "$BIN" "$ROOT/tools/VideoScene.qml" "$FRAMES" 60 8 "$ACCENT"
+else
+    "$BIN" "$ROOT/tools/VideoScene.qml" "$FRAMES" 60 8
+fi
 
 ffmpeg -hide_banner -loglevel warning -y \
-    -framerate 30 -i "$FRAMES/frame_%04d.png" \
-    -vf "scale=iw*4:ih*4:flags=neighbor,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black" \
-    -c:v libx264 -preset slow -crf 16 -pix_fmt yuv420p \
+    -framerate 60 -i "$FRAMES/frame_%04d.png" \
+    -c:v libx264 -profile:v high -level:v 4.2 -preset slow -crf 15 -pix_fmt yuv420p \
     -movflags +faststart "$OUT"
 
 printf '%s\n' "Wrote $OUT"

@@ -14,6 +14,7 @@ ShellRoot {
         : (source.item ? source.item.daemonState : "idle")
     readonly property bool active: ["recording", "streaming", "transcribing"].indexOf(daemonState) >= 0
                                   && (demo || (source.item && !source.item.suppressed))
+    property bool overlayVisible: active
     property real level: 0
 
     Loader {
@@ -23,12 +24,25 @@ ShellRoot {
         onStatusChanged: if (status === Loader.Error) console.error("Voxtype UI: failed to load the packaged Voxtype integration.");
     }
 
-    FocusTracker { id: focus; enabled: root.active }
-    Appearance { id: appearance; enabled: root.active }
+    FocusTracker { id: focus; enabled: root.overlayVisible }
+    Appearance { id: appearance; enabled: root.overlayVisible }
+
+    Timer {
+        id: exitTimer
+        interval: 210
+        repeat: false
+        onTriggered: root.overlayVisible = false
+    }
 
     onActiveChanged: {
         root.level = 0;
-        if (active) Hyprland.refreshMonitors();
+        if (active) {
+            exitTimer.stop();
+            overlayVisible = true;
+            Hyprland.refreshMonitors();
+        } else if (overlayVisible) {
+            exitTimer.restart();
+        }
     }
 
     Timer {
@@ -60,7 +74,7 @@ ShellRoot {
             readonly property var rect: monitor ? Geometry.windowRect(
                 focus.client, monitor.x, monitor.y, modelData.width, modelData.height) : null
 
-            visible: root.active && rect !== null
+            visible: root.overlayVisible && rect !== null
             color: "transparent"
             anchors { top: true; bottom: true; left: true; right: true }
             exclusionMode: ExclusionMode.Ignore
@@ -88,6 +102,7 @@ ShellRoot {
                 level: root.level
                 simulate: root.demo
                 animate: surface.visible
+                shown: root.active && surface.visible
             }
         }
     }
